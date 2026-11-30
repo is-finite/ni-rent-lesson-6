@@ -1,3 +1,4 @@
+import sys
 from src.manager import Manager
 from src.models import Parameters
 
@@ -62,12 +63,51 @@ def display_tenants(manager):
                 month_year = f"{transfer.settlement_month}/{transfer.settlement_year}" if transfer.settlement_month and transfer.settlement_year else "N/A"
                 print(f"      • {format_currency(transfer.amount_pln):>15}  Date: {transfer.date}  Period: {month_year}")
 
+def display_settlement(manager, apartment_key: str, year: int, month: int):
+    """Display the settlement of one apartment for one month"""
+    apartment_settlement = manager.get_settlement(apartment_key, year, month)
+    if apartment_settlement is None:
+        print(f"Apartment '{apartment_key}' not found.")
+        print(f"Available apartments: {', '.join(manager.apartments.keys())}")
+        return
+
+    apartment = manager.apartments[apartment_key]
+    print_section_header(f"SETTLEMENT: {apartment.name} ({apartment_key}) - {month:02d}/{year}")
+    print(f"   Apartment costs: {format_currency(apartment_settlement.total_due_pln)}")
+
+    print_subsection_header("Tenants")
+    tenants_settlements = manager.create_tenants_settlements(apartment_settlement)
+    if not tenants_settlements:
+        print("      (no tenants)")
+    for tenant_settlement in tenants_settlements:
+        print(f"      • {tenant_settlement.tenant:<25} {format_currency(tenant_settlement.total_due_pln):>15}")
+
+    print_subsection_header("Debtors (paid less than rent)")
+    debtors = manager.get_debtors(apartment_key, month=month, year=year)
+    if not debtors:
+        print("      (none)")
+    for tenant in debtors:
+        print(f"      • {tenant.name:<25} rent: {format_currency(tenant.rent_pln)}")
 
 if __name__ == '__main__':
-    parameters = Parameters()
-    manager = Manager(parameters)
+    manager = Manager(Parameters())
 
-    display_apartments(manager)
-    display_tenants(manager)
-    
+    if len(sys.argv) == 1:
+        display_apartments(manager)
+        display_tenants(manager)
+    elif len(sys.argv) == 4:
+        apartment_key = sys.argv[1]
+        try:
+            year = int(sys.argv[2])
+            month = int(sys.argv[3])
+            display_settlement(manager, apartment_key, year, month)
+        except ValueError as error:
+            print(f"Error: {error}")
+            print("Usage: python main.py <apartment_key> <year> <month>")
+            sys.exit(1)
+    else:
+        print("Usage: python main.py <apartment_key> <year> <month>")
+        print("Example: python main.py apart-polanka 2025 1")
+        sys.exit(1)
+
     print(f"\n{'=' * 70}\n")
